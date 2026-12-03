@@ -763,55 +763,45 @@ impl Metrics {
         self.inner.download_total.store(dltotal);
         self.inner.download_progress.store(dlnow);
 
-        // Also scrape additional metrics.
+        // Also scrape additional metrics. libcurl writes each value with a
+        // plain store, so read into a local and publish it atomically; the
+        // user may be reading the same `Metrics` from another thread.
         if !handle.is_null() {
-            unsafe {
-                curl_sys::curl_easy_getinfo(
-                    handle,
-                    curl_sys::CURLINFO_SPEED_UPLOAD,
-                    self.inner.upload_speed.as_ptr(),
-                );
-                curl_sys::curl_easy_getinfo(
-                    handle,
-                    curl_sys::CURLINFO_SPEED_DOWNLOAD,
-                    self.inner.download_speed.as_ptr(),
-                );
-                curl_sys::curl_easy_getinfo(
-                    handle,
-                    curl_sys::CURLINFO_NAMELOOKUP_TIME,
-                    self.inner.namelookup_time.as_ptr(),
-                );
-                curl_sys::curl_easy_getinfo(
-                    handle,
-                    curl_sys::CURLINFO_CONNECT_TIME,
-                    self.inner.connect_time.as_ptr(),
-                );
-                curl_sys::curl_easy_getinfo(
-                    handle,
-                    curl_sys::CURLINFO_APPCONNECT_TIME,
-                    self.inner.appconnect_time.as_ptr(),
-                );
-                curl_sys::curl_easy_getinfo(
-                    handle,
-                    curl_sys::CURLINFO_PRETRANSFER_TIME,
-                    self.inner.pretransfer_time.as_ptr(),
-                );
-                curl_sys::curl_easy_getinfo(
-                    handle,
-                    curl_sys::CURLINFO_STARTTRANSFER_TIME,
-                    self.inner.starttransfer_time.as_ptr(),
-                );
-                curl_sys::curl_easy_getinfo(
-                    handle,
-                    curl_sys::CURLINFO_TOTAL_TIME,
-                    self.inner.total_time.as_ptr(),
-                );
-                curl_sys::curl_easy_getinfo(
-                    handle,
-                    curl_sys::CURLINFO_REDIRECT_TIME,
-                    self.inner.redirect_time.as_ptr(),
-                );
-            }
+            let read = |info: curl_sys::CURLINFO| -> f64 {
+                let mut value: f64 = 0.0;
+                unsafe {
+                    curl_sys::curl_easy_getinfo(handle, info, &mut value as *mut f64);
+                }
+                value
+            };
+
+            self.inner
+                .upload_speed
+                .store(read(curl_sys::CURLINFO_SPEED_UPLOAD));
+            self.inner
+                .download_speed
+                .store(read(curl_sys::CURLINFO_SPEED_DOWNLOAD));
+            self.inner
+                .namelookup_time
+                .store(read(curl_sys::CURLINFO_NAMELOOKUP_TIME));
+            self.inner
+                .connect_time
+                .store(read(curl_sys::CURLINFO_CONNECT_TIME));
+            self.inner
+                .appconnect_time
+                .store(read(curl_sys::CURLINFO_APPCONNECT_TIME));
+            self.inner
+                .pretransfer_time
+                .store(read(curl_sys::CURLINFO_PRETRANSFER_TIME));
+            self.inner
+                .starttransfer_time
+                .store(read(curl_sys::CURLINFO_STARTTRANSFER_TIME));
+            self.inner
+                .total_time
+                .store(read(curl_sys::CURLINFO_TOTAL_TIME));
+            self.inner
+                .redirect_time
+                .store(read(curl_sys::CURLINFO_REDIRECT_TIME));
         }
     }
 }
